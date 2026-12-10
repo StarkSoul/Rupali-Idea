@@ -167,7 +167,7 @@ def main(prompt: str = "", minutes: float = 2.0, language: str = "hindi", job: s
         if not prompt:
             raise SystemExit("Give --prompt \"your story instruction\" (Hindi or English), or --board-file.")
         print(f"[{job}] writing storyboard ...")
-        board = write_storyboard.remote(prompt, minutes, language)
+        board = write_storyboard(prompt, minutes, language)
 
     os.makedirs(out_dir, exist_ok=True)
     board_path = os.path.join(out_dir, f"{job}.board.json")

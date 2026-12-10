@@ -5,8 +5,8 @@ shot-by-shot storyboard: characters with fixed visual designs and voices,
 locations, and for every shot a keyframe description, a motion/camera
 description and the line of dialogue (if any).
 
-Claude Opus 5.5 is used because the whole system lives or dies on following
-the user's instructions exactly.
+Default director: Qwen3-Next-80B-A3B-Instruct on your own Modal GPU (no API key).
+Set config.DIRECTOR_BACKEND = "claude" to use Claude Opus 5.5 instead.
 """
 
 from __future__ import annotations
@@ -14,7 +14,9 @@ from __future__ import annotations
 import json
 
 from . import config
-from .common import anthropic_secret, app, director_image
+import modal
+
+from .common import MODELS_DIR, VOLUMES, app, director_image, hf_secret, llm_image, models_vol
 
 _str = {"type": "string"}
 
@@ -115,21 +117,70 @@ How the pipeline uses your storyboard (write for it):
 """
 
 
-@app.function(image=director_image, secrets=[anthropic_secret], timeout=1800)
-def write_storyboard(instruction: str, minutes: float, language: str) -> dict:
+def _user_message(instruction: str, minutes: float, language: str) -> str:
+    target_s = int(minutes * 60)
+    return (
+        f"Client instruction (follow it exactly):\n<<<\n{instruction}\n>>>\n\n"
+        f"Target runtime: {target_s} seconds (~{max(1, round(target_s / 5.5))} shots).\n"
+        f"Spoken language: {language}.\n"
+        "Write the complete storyboard as JSON matching the schema."
+    )
+
+
+@app.cls(
+    image=llm_image,
+    gpu=config.GPU_DIRECTOR,
+    volumes=VOLUMES,
+    secrets=[hf_secret],
+    timeout=3600,
+    scaledown_window=120,
+)
+class QwenDirector:
+    """Open-source director: Qwen3-Next-80B-A3B-Instruct on vLLM, JSON-schema constrained."""
+
+    @modal.enter()
+    def load(self):
+        from vllm import LLM
+
+        self.llm = LLM(
+            model=config.QWEN_DIRECTOR_MODEL,
+            max_model_len=32768,
+            gpu_memory_utilization=0.90,
+            download_dir=f"{MODELS_DIR}/hf/hub",
+        )
+        models_vol.commit()
+
+    @modal.method()
+    def write(self, instruction: str, minutes: float, language: str) -> dict:
+        from vllm import SamplingParams
+        from vllm.sampling_params import StructuredOutputsParams
+
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": _user_message(instruction, minutes, language)},
+        ]
+        params = SamplingParams(
+            temperature=0.7,
+            top_p=0.8,
+            max_tokens=24000,
+            structured_outputs=StructuredOutputsParams(json=STORYBOARD_SCHEMA),
+        )
+        last_err = None
+        for attempt in range(3):
+            out = self.llm.chat(messages, params)[0].outputs[0]
+            try:
+                return validate(json.loads(out.text))
+            except (json.JSONDecodeError, KeyError, TypeError) as e:
+                last_err = f"{e} (finish_reason={out.finish_reason})"
+        raise RuntimeError(f"Director could not produce a valid storyboard: {last_err}")
+
+
+def _claude_write(instruction: str, minutes: float, language: str) -> dict:
     import anthropic
 
     client = anthropic.Anthropic()
-    target_s = int(minutes * 60)
-    user_msg = (
-        f"Client instruction (follow it exactly):\n<<<\n{instruction}\n>>>\n\n"
-        f"Target runtime: {target_s} seconds (~{round(target_s / 5.5)} shots).\n"
-        f"Spoken language: {language}.\n"
-        "Write the complete storyboard."
-    )
-
     with client.beta.messages.stream(
-        model=config.DIRECTOR_MODEL,
+        model=config.CLAUDE_DIRECTOR_MODEL,
         max_tokens=64000,
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
@@ -139,7 +190,7 @@ def write_storyboard(instruction: str, minutes: float, language: str) -> dict:
             "format": {"type": "json_schema", "schema": STORYBOARD_SCHEMA},
         },
         system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": user_msg}],
+        messages=[{"role": "user", "content": _user_message(instruction, minutes, language)}],
     ) as stream:
         msg = stream.get_final_message()
 
@@ -147,10 +198,25 @@ def write_storyboard(instruction: str, minutes: float, language: str) -> dict:
         raise RuntimeError(f"Director declined the request: {msg.stop_details}")
     if msg.stop_reason == "max_tokens":
         raise RuntimeError("Storyboard was cut off (max_tokens). Ask for a shorter film.")
-
     text = next(b.text for b in msg.content if b.type == "text")
-    board = json.loads(text)
-    return validate(board)
+    return validate(json.loads(text))
+
+
+if config.DIRECTOR_BACKEND == "claude":
+    # Registered only when chosen, so no "anthropic" secret is needed otherwise.
+    claude_director = app.function(
+        image=director_image,
+        secrets=[modal.Secret.from_name("anthropic")],
+        timeout=1800,
+        name="claude_director",
+    )(_claude_write)
+
+
+def write_storyboard(instruction: str, minutes: float, language: str) -> dict:
+    """Call from a local entrypoint: runs the configured director on Modal."""
+    if config.DIRECTOR_BACKEND == "claude":
+        return claude_director.remote(instruction, minutes, language)
+    return QwenDirector().write.remote(instruction, minutes, language)
 
 
 def validate(board: dict) -> dict:

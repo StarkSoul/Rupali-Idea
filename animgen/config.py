@@ -23,7 +23,14 @@ VIDEO_MODEL = "Wan-AI/Wan2.2-I2V-A14B-Diffusers"  # image -> 5 s animated clip
 LIPSYNC_MODEL = "Wan-AI/Wan2.2-S2V-14B"          # image + speech -> talking clip
 WAN_REPO_REF = "main"
 TTS_MODEL = "ai4bharat/indic-parler-tts"         # Hindi + English speech
-DIRECTOR_MODEL = "claude-opus-5-5"
+# Director = the LLM that writes the storyboard.
+#   "qwen"   -> open-source, runs on your Modal GPU, no extra API key (default)
+#   "claude" -> Claude Opus 5.5, needs a Modal secret named "anthropic"
+DIRECTOR_BACKEND = "qwen"
+QWEN_DIRECTOR_MODEL = "Qwen/Qwen3-Next-80B-A3B-Instruct-FP8"
+GPU_DIRECTOR = "H200"
+VLLM_VERSION = "0.35.0"
+CLAUDE_DIRECTOR_MODEL = "claude-opus-5-5"
 
 # ------------------------------------------------------------------ quality
 # Wan 2.2 A14B native output: 16 fps, 81 frames = ~5 s per segment.

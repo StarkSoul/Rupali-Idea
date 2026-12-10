@@ -7,7 +7,7 @@ ki 3D animated film banata hai: characters, dialogue, lip-sync, voices aur subti
 
 | Stage | Model | GPU |
 |---|---|---|
-| 1. Director: story, characters, shot list | Claude Opus 5.5 (structured JSON) | none |
+| 1. Director: story, characters, shot list | Qwen3-Next-80B-A3B-Instruct on vLLM (JSON schema), optional Claude Opus 5.5 | H200 |
 | 2. Character sheets + location plates | Qwen-Image (20B) | H200 |
 | 3. Shot keyframes, characters consistent rehte hain | Qwen-Image-Edit-2509 (multi-reference) | H200 |
 | 4. Voices: Hindi + English | ai4bharat Indic Parler-TTS | L40S |
@@ -20,12 +20,17 @@ dobara chalane se kaam wahin se resume hota hai.
 
 ## One-time setup
 
+Windows par `modal` ki jagah `python -m modal` likho.
+
 ```bash
 pip install -r requirements.txt
 modal token new                       # Modal account login
-modal secret create anthropic ANTHROPIC_API_KEY=sk-ant-...
 modal secret create huggingface HF_TOKEN=hf_...
 ```
+
+Anthropic API key ki zaroorat nahi hai: storyboard aapke Modal GPU par Qwen3 likhta hai.
+Claude use karna ho to `animgen/config.py` mein `DIRECTOR_BACKEND = "claude"` karo aur
+`modal secret create anthropic ANTHROPIC_API_KEY=...` banao.
 
 Hugging Face par https://huggingface.co/ai4bharat/indic-parler-tts ke terms accept karo (ye model gated hai).
 

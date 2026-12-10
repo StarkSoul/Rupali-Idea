@@ -31,9 +31,9 @@ HF_ENV = {
 
 # ---------------------------------------------------------------- secrets
 # `modal secret create huggingface HF_TOKEN=hf_xxx`
+# Optional, only if config.DIRECTOR_BACKEND == "claude":
 # `modal secret create anthropic ANTHROPIC_API_KEY=sk-ant-xxx`
 hf_secret = modal.Secret.from_name("huggingface")
-anthropic_secret = modal.Secret.from_name("anthropic")
 
 # ---------------------------------------------------------------- images
 _base = (
@@ -88,7 +88,14 @@ lipsync_image = (
     )
 )
 
-# Director (LLM script writer) image.
+# Open-source director LLM served with vLLM (structured JSON output).
+llm_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .env(HF_ENV)
+    .uv_pip_install(f"vllm=={config.VLLM_VERSION}", "hf_xet", "huggingface_hub")
+)
+
+# Orchestrator / optional Claude director image.
 director_image = modal.Image.debian_slim(python_version="3.11").uv_pip_install(
     "anthropic>=2.20", "pydantic>=2", "soundfile"
 )
