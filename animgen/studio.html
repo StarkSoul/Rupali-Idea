@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnimGen Studio</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --line: #2a2f3a;
+    --text: #e8eaf0; --muted: #9aa3b2; --accent: #ffb547; --accent2: #4cc9f0;
+    --ok: #4ade80; --err: #f87171; --radius: 12px;
+    font-family: "Inter", "Noto Sans Devanagari", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.5; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .3px; }
+  header h1 span { color: var(--accent); }
+  .wrap { display: grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - 57px); }
+  aside { border-right: 1px solid var(--line); padding: 16px; overflow-y: auto; }
+  main { padding: 24px; max-width: 1200px; width: 100%; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-bottom: 18px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  h3 { font-size: 14px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  textarea, input, select {
+    width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px; font: inherit;
+  }
+  textarea { resize: vertical; }
+  textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent2); border-color: transparent; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+  .row > * { flex: 1; min-width: 140px; }
+  button {
+    background: var(--accent); color: #1a1205; border: 0; border-radius: 8px; padding: 10px 18px;
+    font: inherit; font-weight: 600; cursor: pointer;
+  }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; cursor: default; }
+  .jobs a {
+    display: block; padding: 10px 12px; border-radius: 8px; color: var(--text); text-decoration: none;
+    border: 1px solid transparent; margin-bottom: 6px;
+  }
+  .jobs a:hover { background: var(--panel); }
+  .jobs a.active { background: var(--panel); border-color: var(--line); }
+  .jobs small { display: block; color: var(--muted); font-size: 12px; }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--panel2); color: var(--muted); }
+  .badge.done { color: var(--ok); } .badge.error { color: var(--err); }
+  .badge.rendering, .badge.writing { color: var(--accent); }
+  .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .step { background: var(--panel2); border-radius: 8px; padding: 10px; text-align: center; }
+  .step b { display: block; font-size: 20px; }
+  .step span { font-size: 12px; color: var(--muted); }
+  .log { background: #0b0d11; border-radius: 8px; padding: 10px; font: 12px/1.6 ui-monospace, monospace; max-height: 220px; overflow-y: auto; white-space: pre-wrap; color: var(--muted); }
+  .chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .shots { display: grid; gap: 12px; }
+  .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .shot { display: grid; grid-template-columns: 240px 1fr; gap: 14px; }
+  .thumb { width: 100%; aspect-ratio: 16/9; background: #0b0d11; border-radius: 8px; object-fit: cover; display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+  .charimg { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #0b0d11; }
+  video { width: 100%; border-radius: var(--radius); background: #000; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .hidden { display: none !important; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .check { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+  .check input { width: auto; }
+  @media (max-width: 860px) {
+    .wrap { grid-template-columns: 1fr; }
+    aside { border-right: 0; border-bottom: 1px solid var(--line); }
+    .shot { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+</head>
+<body>
+<header><h1>Anim<span>Gen</span> Studio</h1><span class="muted">Hindi / English 3D animated films</span></header>
+<div class="wrap">
+  <aside>
+    <button style="width:100%" onclick="showNew()">+ Nayi film</button>
+    <h3 style="margin-top:18px">Aapki films</h3>
+    <div class="jobs" id="jobs"><span class="muted">Loading...</span></div>
+  </aside>
+
+  <main>
+    <!-- New film -->
+    <section id="newView" class="panel">
+      <h2>Nayi film banao</h2>
+      <label for="prompt">Kahani / instruction (Hindi, English ya Hinglish)</label>
+      <textarea id="prompt" rows="7" placeholder="Jaise: Ek chhoti ladki Meera aur uska bolne wala tota Mithu jungle mein kho gaye khazane ko dhoondhte hain. Ant mein unhe samajh aata hai ki asli khazana dosti hai..."></textarea>
+      <div class="row">
+        <div>
+          <label for="minutes">Lambai (minutes)</label>
+          <select id="minutes">
+            <option value="0.5">0.5 (test)</option><option value="1">1</option><option value="2" selected>2</option>
+            <option value="3">3</option><option value="4">4</option><option value="5">5</option>
+          </select>
+        </div>
+        <div>
+          <label for="language">Bhasha</label>
+          <select id="language">
+            <option value="hindi">Hindi</option><option value="english">English</option><option value="hinglish">Hinglish</option>
+          </select>
+        </div>
+        <div><button id="goBtn" onclick="createJob()">Storyboard likho</button></div>
+      </div>
+      <p class="muted">Pehle storyboard banta hai (story, characters, shots, dialogue). Use check/edit karke phir video render karo.</p>
+    </section>
+
+    <!-- Job -->
+    <section id="jobView" class="hidden">
+      <div class="panel">
+        <div class="toolbar" style="justify-content:space-between">
+          <div><h2 id="jTitle" style="margin:0">...</h2><span class="muted" id="jMeta"></span></div>
+          <span class="badge" id="jState"></span>
+        </div>
+      </div>
+
+      <div class="panel hidden" id="videoPanel">
+        <h2>Film</h2>
+        <video id="video" controls playsinline></video>
+        <div class="toolbar" style="margin-top:10px">
+          <a id="dl" download><button>Download MP4</button></a>
+          <a id="dlSub" class="hidden" download><button class="ghost">Download (subtitles ke saath)</button></a>
+          <a id="dlSrt" download><button class="ghost">Subtitles (.srt)</button></a>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Progress</h2>
+        <div class="steps">
+          <div class="step"><b id="pChars">0</b><span>Characters</span></div>
+          <div class="step"><b id="pKf">0</b><span>Keyframes</span></div>
+          <div class="step"><b id="pAudio">0</b><span>Voices</span></div>
+          <div class="step"><b id="pClips">0</b><span>Clips</span></div>
+          <div class="step"><b id="pShots">0</b><span>Total shots</span></div>
+        </div>
+        <label>Log</label>
+        <div class="log" id="log"></div>
+      </div>
+
+      <div class="panel hidden" id="boardPanel">
+        <div class="toolbar" style="justify-content:space-between; margin-bottom:10px">
+          <h2 style="margin:0">Storyboard</h2>
+          <div class="toolbar">
+            <button class="ghost" onclick="toggleRaw()">JSON edit</button>
+            <button class="ghost" id="saveBtn" onclick="saveBoard()">Save changes</button>
+          </div>
+        </div>
+        <p class="muted" id="logline"></p>
+        <textarea id="raw" class="hidden" rows="24" style="font-family:ui-monospace,monospace;font-size:12px"></textarea>
+        <div id="pretty">
+          <h3>Characters</h3>
+          <div class="chars" id="chars"></div>
+          <h3 style="margin-top:18px">Shots</h3>
+          <div class="shots" id="shots"></div>
+        </div>
+        <div class="toolbar" style="margin-top:16px">
+          <label class="check"><input type="checkbox" id="optLip" checked> Lip-sync</label>
+          <label class="check"><input type="checkbox" id="optSub"> Subtitles video par</label>
+          <label class="check"><input type="checkbox" id="optRedo"> Purane renders hata ke dobara banao</label>
+          <button id="renderBtn" onclick="render()">Video render karo</button>
+        </div>
+        <p class="muted">Render GPU par chalta hai (H200). Ek 30 s film = kuch GPU-ghante; 3 min = kaafi zyada. Progress yahan update hota rahega.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+let current = null, board = null, dirty = false, timer = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {headers: {"Content-Type": "application/json"}, ...opts});
+  if (!r.ok) throw new Error((await r.text()) || r.statusText);
+  return r.json();
+}
+
+async function loadJobs() {
+  try {
+    const jobs = await api("/api/jobs");
+    $("jobs").innerHTML = jobs.length ? jobs.map(j =>
+      `<a href="#${j.job}" class="${j.job === current ? "active" : ""}">${esc(j.title || j.job)}
+        <small>${esc(j.job)} <span class="badge ${esc(j.state)}">${esc(j.state)}</span></small></a>`).join("")
+      : `<span class="muted">Abhi koi film nahi.</span>`;
+  } catch (e) { $("jobs").innerHTML = `<span class="muted">${esc(e.message)}</span>`; }
+}
+
+function showNew() { location.hash = ""; }
+
+async function createJob() {
+  const prompt = $("prompt").value.trim();
+  if (!prompt) return alert("Pehle kahani likho.");
+  $("goBtn").disabled = true;
+  try {
+    const r = await api("/api/storyboard", {method: "POST", body: JSON.stringify({
+      prompt, minutes: parseFloat($("minutes").value), language: $("language").value})});
+    location.hash = r.job;
+  } catch (e) { alert(e.message); }
+  $("goBtn").disabled = false;
+}
+
+function route() {
+  const job = location.hash.slice(1);
+  clearTimeout(timer); board = null; dirty = false;
+  current = job || null;
+  $("newView").classList.toggle("hidden", !!job);
+  $("jobView").classList.toggle("hidden", !job);
+  loadJobs();
+  if (job) poll();
+}
+
+const fileUrl = p => `/api/jobs/${current}/file/${p}?t=${Date.now() >> 14}`;
+
+async function poll() {
+  if (!current) return;
+  const job = current;
+  try {
+    const d = await api(`/api/jobs/${job}`);
+    if (job !== current) return;
+    const st = d.status.state || "unknown";
+    $("jState").textContent = st; $("jState").className = "badge " + st;
+    $("jTitle").textContent = d.board?.title || "Storyboard ban raha hai...";
+    $("jMeta").textContent = [job, d.request.language, d.request.minutes && d.request.minutes + " min"].filter(Boolean).join(" · ");
+    $("pChars").textContent = d.progress.characters;
+    $("pKf").textContent = d.progress.keyframes;
+    $("pAudio").textContent = d.progress.audio;
+    $("pClips").textContent = d.progress.clips;
+    $("pShots").textContent = d.progress.shots;
+    const log = $("log"), atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
+    log.textContent = (d.status.log || []).join("\n");
+    if (atBottom) log.scrollTop = log.scrollHeight;
+
+    if (d.board && !dirty) { board = d.board; drawBoard(); }
+    $("boardPanel").classList.toggle("hidden", !d.board);
+    $("renderBtn").disabled = st === "rendering" || st === "writing";
+
+    $("videoPanel").classList.toggle("hidden", !d.final);
+    if (d.final && !$("video").src.includes(job)) {
+      $("video").src = `/api/jobs/${job}/file/final.mp4`;
+      $("dl").href = `/api/jobs/${job}/file/final.mp4`;
+      $("dlSrt").href = `/api/jobs/${job}/file/subtitles.srt`;
+    }
+    $("dlSub").classList.toggle("hidden", !d.subtitled);
+    if (d.subtitled) $("dlSub").href = `/api/jobs/${job}/file/final_subtitled.mp4`;
+
+    if (st === "writing" || st === "rendering") timer = setTimeout(poll, 8000);
+    else loadJobs();
+  } catch (e) {
+    $("log").textContent = e.message;
+    timer = setTimeout(poll, 15000);
+  }
+}
+
+function field(label, path, value, rows = 2) {
+  return `<label>${label}</label><textarea rows="${rows}" data-path="${path}">${esc(value)}</textarea>`;
+}
+
+function drawBoard() {
+  $("logline").textContent = board.logline || "";
+  $("raw").value = JSON.stringify(board, null, 2);
+  const names = Object.fromEntries(board.characters.map(c => [c.id, c.name]));
+  $("chars").innerHTML = board.characters.map((c, i) => `
+    <div class="card">
+      <img class="charimg" src="${fileUrl(`characters/${c.id}.png`)}" alt="" onerror="this.style.visibility='hidden'">
+      <h3 style="margin-top:8px;color:var(--text)">${esc(c.name)} <span class="badge">${esc(c.id)}</span></h3>
+      ${field("Look", `characters.${i}.visual_design`, c.visual_design, 4)}
+      ${field("Awaaz", `characters.${i}.voice`, c.voice, 2)}
+    </div>`).join("");
+  $("shots").innerHTML = board.shots.map((s, i) => `
+    <div class="card shot">
+      <div>
+        <img class="thumb" src="${fileUrl(`keyframes/${s.id}.png`)}" alt="" onerror="this.outerHTML='<div class=thumb>${esc(s.id)}</div>'">
+        <p class="muted" style="margin:6px 0 0">${esc(s.id)} · ${s.seconds}s · ${esc(s.camera)}<br>
+        ${s.character_ids.map(c => esc(names[c] || c)).join(", ")}</p>
+      </div>
+      <div>
+        ${field(`Dialogue${s.speaker_id ? " — " + esc(names[s.speaker_id] || s.speaker_id) : ""}`, `shots.${i}.line`, s.line, 2)}
+        ${field("Scene (keyframe)", `shots.${i}.keyframe`, s.keyframe, 3)}
+        ${field("Motion", `shots.${i}.motion`, s.motion, 2)}
+      </div>
+    </div>`).join("");
+  document.querySelectorAll("#pretty textarea").forEach(t => t.oninput = () => {
+    const parts = t.dataset.path.split("."); let o = board;
+    for (const p of parts.slice(0, -1)) o = o[p];
+    o[parts.at(-1)] = t.value; dirty = true; $("raw").value = JSON.stringify(board, null, 2);
+  });
+}
+
+$("raw").oninput = () => { dirty = true; };
+
+function toggleRaw() {
+  const raw = $("raw");
+  if (raw.classList.contains("hidden")) { raw.value = JSON.stringify(board, null, 2); }
+  else { try { board = JSON.parse(raw.value); drawBoard(); } catch (e) { return alert("JSON galat hai: " + e.message); } }
+  raw.classList.toggle("hidden"); $("pretty").classList.toggle("hidden");
+}
+
+async function saveBoard() {
+  if (!$("raw").classList.contains("hidden")) {
+    try { board = JSON.parse($("raw").value); } catch (e) { return alert("JSON galat hai: " + e.message); }
+  }
+  try {
+    const r = await api(`/api/jobs/${current}/board`, {method: "PUT", body: JSON.stringify(board)});
+    board = r.board; dirty = false; drawBoard();
+    $("saveBtn").textContent = "Saved ✓"; setTimeout(() => $("saveBtn").textContent = "Save changes", 1500);
+  } catch (e) { alert(e.message); }
+}
+
+async function render() {
+  if (dirty) await saveBoard();
+  if (!confirm("GPU par video render shuru karein? Isme Modal ka kharcha hoga.")) return;
+  $("renderBtn").disabled = true;
+  try {
+    await api(`/api/jobs/${current}/render`, {method: "POST", body: JSON.stringify({
+      lipsync: $("optLip").checked, subtitles: $("optSub").checked, redo: $("optRedo").checked})});
+    poll();
+  } catch (e) { alert(e.message); $("renderBtn").disabled = false; }
+}
+
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>

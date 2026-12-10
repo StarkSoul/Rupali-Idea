@@ -37,14 +37,55 @@ def _seed(*parts) -> int:
     return int(hashlib.sha256("|".join(map(str, parts)).encode()).hexdigest()[:8], 16)
 
 
-def _log(job: str, msg: str):
-    print(f"[{time.strftime('%H:%M:%S')}] [{job}] {msg}", flush=True)
+def _log(job: str, msg: str, state: str = "rendering"):
+    """Print progress and keep a status.json in the job folder for the web UI."""
+    line = f"[{time.strftime('%H:%M:%S')}] {msg}"
+    print(f"[{job}] {line}", flush=True)
+    path = f"{OUTPUTS_DIR}/{job}/status.json"
+    try:
+        with open(path, encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = {"log": []}
+    st["state"] = state
+    st["log"] = (st.get("log", []) + [line])[-200:]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False)
+    outputs_vol.commit()
+
+
+@app.function(image=director_image, volumes=VOLUMES, timeout=1800)
+def storyboard_job(job: str, prompt: str, minutes: float, language: str) -> dict:
+    """Write a storyboard on Modal and save it as <job>/board.json (used by the web UI)."""
+    _log(job, "Director is writing the storyboard ...", "writing")
+    try:
+        board = write_storyboard(prompt, minutes, language)
+    except Exception as e:
+        _log(job, f"Storyboard failed: {str(e)[:1500]}", "error")
+        raise
+    with open(f"{OUTPUTS_DIR}/{job}/board.json", "w", encoding="utf-8") as f:
+        json.dump(board, f, ensure_ascii=False, indent=2)
+    with open(f"{OUTPUTS_DIR}/{job}/request.json", "w", encoding="utf-8") as f:
+        json.dump({"prompt": prompt, "minutes": minutes, "language": language}, f, ensure_ascii=False)
+    _log(job, f"Storyboard ready: {board['title']} ({len(board['shots'])} shots)", "storyboard")
+    return board
 
 
 @app.function(image=director_image, volumes=VOLUMES, timeout=24 * 3600)
 def produce(job: str, board: dict, lipsync: bool = True, music_path: str | None = None,
             burn_subtitles: bool = False) -> dict:
     """Run every stage after the storyboard. Runs on Modal (CPU) and fans out to GPUs."""
+    try:
+        result = _produce(job, board, lipsync, music_path, burn_subtitles)
+    except Exception as e:
+        _log(job, f"Render failed: {str(e)[:1500]}", "error")
+        raise
+    _log(job, f"Film ready. Failed shots: {result['failed'] or 'none'}", "done")
+    return result
+
+
+def _produce(job: str, board: dict, lipsync: bool, music_path: str | None, burn_subtitles: bool) -> dict:
     base = f"{OUTPUTS_DIR}/{job}"
     os.makedirs(base, exist_ok=True)
     with open(f"{base}/board.json", "w", encoding="utf-8") as f:

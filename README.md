@@ -54,6 +54,21 @@ modal run -m animgen.main --job <job> --board-file renders/<job>.board.json
 
 Final film `renders/<job>.mp4` mein aati hai. Subtitles volume mein `subtitles.srt` par save hote hain.
 
+## Web Studio (browser frontend)
+
+Browser se film banane ke liye ek web app hai: prompt likho, storyboard dekho/edit karo,
+progress aur keyframes dekho, video play/download karo. Ye aapke Modal account par chalti hai
+aur password se protected hai.
+
+```bash
+modal secret create animgen-web APP_PASSWORD=<koi-strong-password>
+modal deploy -m animgen.web
+```
+
+Deploy ke baad terminal mein URL milega (`https://<workspace>--animgen-studio.modal.run`).
+Browser login: username kuch bhi, password = `APP_PASSWORD`. Web app sirf tab paisa leti hai
+jab koi page khula ho ya render chal raha ho.
+
 ## Quality aur cost tuning
 
 Saare knobs `animgen/config.py` mein hain: GPU type (`H200` / `B200`), parallel GPUs,
